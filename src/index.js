@@ -1,0 +1,95 @@
+const express = require('express');
+const { graphqlHTTP } = require('express-graphql');
+const { authMiddleware } = require('./middleware/auth');
+const applicationsRouter = require('./routes/v2/applications');
+const alertsRouter = require('./routes/v2/alerts');
+const deploymentsRouter = require('./routes/v2/deployments');
+const metricsRouter = require('./routes/v2/metrics');
+const keyTransactionsRouter = require('./routes/v2/keyTransactions');
+const { schema, rootResolver } = require('./routes/graphql');
+const store = require('./data/store');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Middleware
+app.use(express.json());
+
+// Request logging
+app.use((req, res, next) => {
+  console.log(`${new Date().toISOString()} ${req.method} ${req.path}`);
+  next();
+});
+
+// Health check (no auth required)
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Mock reset endpoint (no auth required)
+app.post('/mock/reset', (req, res) => {
+  store.reset();
+  res.json({ message: 'Store reset to initial state', timestamp: new Date().toISOString() });
+});
+
+// Apply auth middleware to all API routes
+app.use('/v2', authMiddleware);
+app.use('/graphql', authMiddleware);
+
+// Check for XML extension and return error
+app.use('/v2', (req, res, next) => {
+  if (req.path.endsWith('.xml')) {
+    return res.status(400).json({
+      error: {
+        title: 'Unsupported format',
+        message: 'XML format is not supported. Please use .json extension.'
+      }
+    });
+  }
+  next();
+});
+
+// REST API v2 routes
+app.use('/v2', applicationsRouter);
+app.use('/v2', alertsRouter);
+app.use('/v2', deploymentsRouter);
+app.use('/v2', metricsRouter);
+app.use('/v2', keyTransactionsRouter);
+
+// GraphQL endpoint
+app.use('/graphql', graphqlHTTP({
+  schema: schema,
+  rootValue: rootResolver,
+  graphiql: true
+}));
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json({
+    error: {
+      title: 'Not Found',
+      message: `The requested endpoint ${req.path} was not found`
+    }
+  });
+});
+
+// Error handler
+app.use((err, req, res, next) => {
+  console.error('Error:', err);
+  res.status(500).json({
+    error: {
+      title: 'Internal Server Error',
+      message: err.message
+    }
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`Mock New Relic API server running on port ${PORT}`);
+  console.log(`REST API: http://localhost:${PORT}/v2`);
+  console.log(`GraphQL:  http://localhost:${PORT}/graphql`);
+  console.log(`Health:   http://localhost:${PORT}/health`);
+  console.log(`Reset:    POST http://localhost:${PORT}/mock/reset`);
+});
+
+module.exports = app;

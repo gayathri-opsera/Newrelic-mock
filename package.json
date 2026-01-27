@@ -1,0 +1,22 @@
+{
+  "name": "mock-newrelic",
+  "version": "1.0.0",
+  "description": "Mock New Relic API server for testing automation workflows",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "keywords": [
+    "newrelic",
+    "mock",
+    "api",
+    "testing"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "graphql": "^15.8.0",
+    "express-graphql": "^0.12.0"
+  }
+}
