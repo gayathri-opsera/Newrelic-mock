@@ -101,10 +101,20 @@ function generateNrqlResults(parsedQuery) {
     select.forEach(field => {
       const lowerField = field.toLowerCase();
 
-      if (lowerField.includes('count')) {
+      if (lowerField.includes('count(*)') || lowerField === 'count(*)') {
+        result['count'] = Math.floor(Math.random() * 10000) + 500;
+      } else if (lowerField.includes('count')) {
         result[field] = Math.floor(Math.random() * 10000) + 100;
+      } else if (lowerField.includes('percentage')) {
+        // percentage(count(*), WHERE error IS true) returns error rate
+        result[field] = Math.random() * 5; // 0-5% error rate
+      } else if (lowerField.includes('average(duration)') || lowerField === 'average(duration)') {
+        result['average.duration'] = Math.random() * 0.5 + 0.05; // 50-550ms in seconds
       } else if (lowerField.includes('average') || lowerField.includes('avg')) {
         result[field] = Math.random() * 500 + 10;
+      } else if (lowerField.includes('percentile(duration')) {
+        // percentile(duration, 95) - p95 latency
+        result['percentile.duration'] = Math.random() * 1.5 + 0.1; // 100-1600ms in seconds
       } else if (lowerField.includes('percentile')) {
         result[field] = Math.random() * 1000 + 50;
       } else if (lowerField.includes('max')) {

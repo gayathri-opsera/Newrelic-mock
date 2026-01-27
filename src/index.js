@@ -38,6 +38,80 @@ app.post('/mock/reset', (req, res) => {
   res.json({ message: 'Store reset to initial state', timestamp: new Date().toISOString() });
 });
 
+// Seed endpoint - create test applications (no auth required)
+app.post('/api/seed', async (req, res) => {
+  try {
+    const defaultApps = [
+      { name: 'vote-dev', language: 'python' },
+      { name: 'vote-qa', language: 'python' },
+      { name: 'result-dev', language: 'nodejs' },
+      { name: 'result-qa', language: 'nodejs' },
+      { name: 'worker-dev', language: 'dotnet' },
+      { name: 'worker-qa', language: 'dotnet' }
+    ];
+
+    const appsToSeed = req.body.applications || defaultApps;
+    const seededApps = [];
+
+    for (const appInput of appsToSeed) {
+      const appName = typeof appInput === 'string' ? appInput : appInput.name;
+      const language = typeof appInput === 'string' ? 'unknown' : (appInput.language || 'unknown');
+
+      // Check if app already exists
+      const existingApps = await Promise.resolve(store.getApplications());
+      const existing = existingApps.find(a => a.name === appName);
+
+      if (existing) {
+        seededApps.push(existing);
+      } else {
+        const newApp = await Promise.resolve(store.createApplication({
+          name: appName,
+          language: language,
+          health_status: 'green',
+          reporting: true,
+          application_summary: {
+            response_time: Math.floor(Math.random() * 100) + 20,
+            throughput: Math.floor(Math.random() * 500) + 100,
+            error_rate: Math.random() * 2,
+            apdex_target: 0.5,
+            apdex_score: Math.random() * 0.2 + 0.8,
+            host_count: 1,
+            instance_count: 1
+          }
+        }));
+        seededApps.push(newApp);
+      }
+    }
+
+    res.json({
+      seeded: true,
+      count: seededApps.length,
+      applications: seededApps
+    });
+  } catch (err) {
+    console.error('Error seeding applications:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/seed - list what would be seeded
+app.get('/api/seed', (req, res) => {
+  res.json({
+    message: 'POST to this endpoint to seed applications',
+    default_applications: [
+      { name: 'vote-dev', language: 'python' },
+      { name: 'vote-qa', language: 'python' },
+      { name: 'result-dev', language: 'nodejs' },
+      { name: 'result-qa', language: 'nodejs' },
+      { name: 'worker-dev', language: 'dotnet' },
+      { name: 'worker-qa', language: 'dotnet' }
+    ],
+    example_request: {
+      applications: ['my-app-dev', 'my-app-qa']
+    }
+  });
+});
+
 // Agent listener endpoints (uses license key, not API key)
 app.use('/agent_listener', agentRouter);
 app.use('/agent', agentRouter);
@@ -102,6 +176,7 @@ app.listen(PORT, () => {
   console.log(`GraphQL:   http://localhost:${PORT}/graphql`);
   console.log(`Agent:     http://localhost:${PORT}/agent_listener`);
   console.log(`Health:    http://localhost:${PORT}/health`);
+  console.log(`Seed:      POST http://localhost:${PORT}/api/seed`);
   console.log(`Reset:     POST http://localhost:${PORT}/mock/reset`);
 });
 
