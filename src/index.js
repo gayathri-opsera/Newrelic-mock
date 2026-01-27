@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const { graphqlHTTP } = require('express-graphql');
 const { authMiddleware } = require('./middleware/auth');
 const applicationsRouter = require('./routes/v2/applications');
@@ -20,6 +21,9 @@ app.use((req, res, next) => {
   console.log(`${new Date().toISOString()} ${req.method} ${req.path}`);
   next();
 });
+
+// Serve static files (UI dashboard)
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Health check (no auth required)
 app.get('/health', (req, res) => {
@@ -86,10 +90,11 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`Mock New Relic API server running on port ${PORT}`);
-  console.log(`REST API: http://localhost:${PORT}/v2`);
-  console.log(`GraphQL:  http://localhost:${PORT}/graphql`);
-  console.log(`Health:   http://localhost:${PORT}/health`);
-  console.log(`Reset:    POST http://localhost:${PORT}/mock/reset`);
+  console.log(`Dashboard: http://localhost:${PORT}/`);
+  console.log(`REST API:  http://localhost:${PORT}/v2`);
+  console.log(`GraphQL:   http://localhost:${PORT}/graphql`);
+  console.log(`Health:    http://localhost:${PORT}/health`);
+  console.log(`Reset:     POST http://localhost:${PORT}/mock/reset`);
 });
 
 module.exports = app;

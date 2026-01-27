@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mock New Relic API</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: #1d252c;
+      color: #fafbfb;
+      min-height: 100vh;
+    }
+
+    .header {
+      background: #000;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 1px solid #2a3744;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .logo svg {
+      width: 32px;
+      height: 32px;
+    }
+
+    .badge {
+      background: #1ce783;
+      color: #000;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: 24px;
+    }
+
+    .card {
+      background: #22353c;
+      border-radius: 8px;
+      padding: 20px;
+      border: 1px solid #2a3744;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #2a3744;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #fafbfb;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #1ce783;
+    }
+
+    .endpoints-list {
+      list-style: none;
+    }
+
+    .endpoint {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      margin: 4px 0;
+      background: #1d252c;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .endpoint:hover {
+      background: #2a3744;
+    }
+
+    .method {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 4px;
+      min-width: 50px;
+      text-align: center;
+    }
+
+    .method-get { background: #1ce783; color: #000; }
+    .method-post { background: #ffd93d; color: #000; }
+    .method-put { background: #70b8ff; color: #000; }
+    .method-delete { background: #ff6b6b; color: #fff; }
+
+    .endpoint-path {
+      font-family: 'Monaco', 'Menlo', monospace;
+      font-size: 13px;
+      color: #b9c5d0;
+    }
+
+    .try-section {
+      margin-top: 20px;
+    }
+
+    .input-group {
+      margin-bottom: 12px;
+    }
+
+    .input-group label {
+      display: block;
+      font-size: 12px;
+      color: #8e9ba8;
+      margin-bottom: 6px;
+    }
+
+    .input-group input,
+    .input-group textarea,
+    .input-group select {
+      width: 100%;
+      padding: 10px 12px;
+      background: #1d252c;
+      border: 1px solid #2a3744;
+      border-radius: 4px;
+      color: #fafbfb;
+      font-family: inherit;
+      font-size: 14px;
+    }
+
+    .input-group textarea {
+      font-family: 'Monaco', 'Menlo', monospace;
+      font-size: 12px;
+      min-height: 100px;
+      resize: vertical;
+    }
+
+    .btn {
+      padding: 10px 20px;
+      border-radius: 4px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s;
+    }
+
+    .btn-primary {
+      background: #1ce783;
+      color: #000;
+    }
+
+    .btn-primary:hover {
+      background: #17c974;
+    }
+
+    .btn-secondary {
+      background: #2a3744;
+      color: #fafbfb;
+    }
+
+    .btn-secondary:hover {
+      background: #3a4754;
+    }
+
+    .response-area {
+      margin-top: 16px;
+      background: #1d252c;
+      border-radius: 4px;
+      padding: 12px;
+      max-height: 300px;
+      overflow: auto;
+    }
+
+    .response-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .response-status {
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 4px;
+    }
+
+    .response-status.success { background: #1ce783; color: #000; }
+    .response-status.error { background: #ff6b6b; color: #fff; }
+
+    .response-body {
+      font-family: 'Monaco', 'Menlo', monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      color: #b9c5d0;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: #22353c;
+      border-radius: 8px;
+      padding: 16px;
+      border: 1px solid #2a3744;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: 700;
+      color: #1ce783;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: #8e9ba8;
+      margin-top: 4px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 16px;
+    }
+
+    .tab {
+      padding: 8px 16px;
+      background: transparent;
+      border: none;
+      color: #8e9ba8;
+      cursor: pointer;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+
+    .tab.active {
+      background: #2a3744;
+      color: #fafbfb;
+    }
+
+    .tab:hover:not(.active) {
+      background: #1d252c;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 768px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="32" height="32" rx="6" fill="#1ce783"/>
+        <path d="M8 16h4v8H8v-8zm6-4h4v12h-4V12zm6-4h4v16h-4V8z" fill="#000"/>
+      </svg>
+      <span>Mock New Relic</span>
+    </div>
+    <span class="badge">MOCK SERVER</span>
+  </header>
+
+  <div class="container">
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-value" id="appCount">3</div>
+        <div class="stat-label">Applications</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="policyCount">3</div>
+        <div class="stat-label">Alert Policies</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="deployCount">2</div>
+        <div class="stat-label">Deployments</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="entityCount">3</div>
+        <div class="stat-label">Entities</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">REST API v2</h2>
+          <div class="status">
+            <span class="status-dot"></span>
+            <span>Operational</span>
+          </div>
+        </div>
+
+        <ul class="endpoints-list">
+          <li class="endpoint" onclick="tryEndpoint('GET', '/v2/applications.json')">
+            <span class="method method-get">GET</span>
+            <span class="endpoint-path">/v2/applications.json</span>
+          </li>
+          <li class="endpoint" onclick="tryEndpoint('GET', '/v2/applications/12345678.json')">
+            <span class="method method-get">GET</span>
+            <span class="endpoint-path">/v2/applications/{id}.json</span>
+          </li>
+          <li class="endpoint" onclick="tryEndpoint('GET', '/v2/alerts_policies.json')">
+            <span class="method method-get">GET</span>
+            <span class="endpoint-path">/v2/alerts_policies.json</span>
+          </li>
+          <li class="endpoint" onclick="tryEndpoint('POST', '/v2/alerts_policies.json', JSON.stringify({policy:{name:'Test Policy',incident_preference:'PER_POLICY'}}, null, 2))">
+            <span class="method method-post">POST</span>
+            <span class="endpoint-path">/v2/alerts_policies.json</span>
+          </li>
+          <li class="endpoint" onclick="tryEndpoint('GET', '/v2/alerts_conditions.json')">
+            <span class="method method-get">GET</span>
+            <span class="endpoint-path">/v2/alerts_conditions.json</span>
+          </li>
+          <li class="endpoint" onclick="tryEndpoint('GET', '/v2/deployments.json')">
+            <span class="method method-get">GET</span>
+            <span class="endpoint-path">/v2/deployments.json</span>
+          </li>
+          <li class="endpoint" onclick="tryEndpoint('POST', '/v2/deployments.json', JSON.stringify({deployment:{revision:'v1.0.0',changelog:'Test deployment',user:'api-user'}}, null, 2))">
+            <span class="method method-post">POST</span>
+            <span class="endpoint-path">/v2/deployments.json</span>
+          </li>
+          <li class="endpoint" onclick="tryEndpoint('GET', '/v2/key_transactions.json')">
+            <span class="method method-get">GET</span>
+            <span class="endpoint-path">/v2/key_transactions.json</span>
+          </li>
+          <li class="endpoint" onclick="tryEndpoint('GET', '/v2/applications/12345678/metrics.json')">
+            <span class="method method-get">GET</span>
+            <span class="endpoint-path">/v2/applications/{id}/metrics.json</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">API Tester</h2>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" onclick="switchTab('rest')">REST</button>
+          <button class="tab" onclick="switchTab('graphql')">GraphQL</button>
+        </div>
+
+        <div id="rest-panel">
+          <div class="input-group">
+            <label>API Key</label>
+            <input type="text" id="apiKey" value="test-api-key-123" placeholder="Enter API Key">
+          </div>
+
+          <div class="input-group">
+            <label>Method</label>
+            <select id="restMethod">
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+          </div>
+
+          <div class="input-group">
+            <label>Endpoint</label>
+            <input type="text" id="restEndpoint" value="/v2/applications.json" placeholder="/v2/...">
+          </div>
+
+          <div class="input-group" id="restBodyGroup">
+            <label>Request Body (JSON)</label>
+            <textarea id="restBody" placeholder='{"key": "value"}'></textarea>
+          </div>
+
+          <button class="btn btn-primary" onclick="sendRestRequest()">Send Request</button>
+          <button class="btn btn-secondary" onclick="resetStore()">Reset Data</button>
+        </div>
+
+        <div id="graphql-panel" class="hidden">
+          <div class="input-group">
+            <label>API Key</label>
+            <input type="text" id="gqlApiKey" value="test-api-key-123" placeholder="Enter API Key">
+          </div>
+
+          <div class="input-group">
+            <label>GraphQL Query</label>
+            <textarea id="gqlQuery" placeholder="{ actor { ... } }">{
+  actor {
+    account(id: 12345) {
+      nrql(query: "SELECT count(*) FROM Transaction") {
+        results
+      }
+    }
+  }
+}</textarea>
+          </div>
+
+          <button class="btn btn-primary" onclick="sendGraphQLRequest()">Execute Query</button>
+        </div>
+
+        <div class="response-area">
+          <div class="response-header">
+            <span>Response</span>
+            <span class="response-status" id="responseStatus"></span>
+          </div>
+          <pre class="response-body" id="responseBody">Click an endpoint or send a request to see the response</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">NerdGraph GraphQL</h2>
+          <div class="status">
+            <span class="status-dot"></span>
+            <span>Operational</span>
+          </div>
+        </div>
+
+        <p style="color: #8e9ba8; font-size: 14px; margin-bottom: 16px;">
+          POST to <code style="background: #1d252c; padding: 2px 6px; border-radius: 4px;">/graphql</code>
+        </p>
+
+        <div style="font-size: 13px; color: #b9c5d0;">
+          <p style="margin-bottom: 8px;"><strong>Supported Queries:</strong></p>
+          <ul style="list-style: disc; margin-left: 20px; line-height: 1.8;">
+            <li>actor.account.nrql - Execute NRQL queries</li>
+            <li>actor.accounts - List accounts</li>
+            <li>actor.entities - Query entities</li>
+            <li>actor.entity - Get entity by GUID</li>
+          </ul>
+
+          <p style="margin: 16px 0 8px;"><strong>Supported Mutations:</strong></p>
+          <ul style="list-style: disc; margin-left: 20px; line-height: 1.8;">
+            <li>alertsNrqlConditionStaticCreate</li>
+            <li>alertsNrqlConditionStaticUpdate</li>
+            <li>dashboardCreate</li>
+            <li>dashboardUpdate</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Sample NRQL Queries</h2>
+        </div>
+
+        <div style="font-size: 13px;">
+          <div class="endpoint" onclick="tryNrql('SELECT count(*) FROM Transaction')">
+            <code style="color: #1ce783;">SELECT count(*) FROM Transaction</code>
+          </div>
+          <div class="endpoint" onclick="tryNrql('SELECT average(duration) FROM Transaction FACET appName')">
+            <code style="color: #1ce783;">SELECT average(duration) FROM Transaction FACET appName</code>
+          </div>
+          <div class="endpoint" onclick="tryNrql('SELECT count(*) FROM Transaction TIMESERIES 5 minutes')">
+            <code style="color: #1ce783;">SELECT count(*) FROM Transaction TIMESERIES 5 minutes</code>
+          </div>
+          <div class="endpoint" onclick="tryNrql('SELECT percentile(duration, 95) FROM Transaction SINCE 1 hour ago')">
+            <code style="color: #1ce783;">SELECT percentile(duration, 95) FROM Transaction SINCE 1 hour ago</code>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Load initial stats
+    async function loadStats() {
+      try {
+        const headers = { 'Api-Key': 'stats-key' };
+
+        const [apps, policies, deployments] = await Promise.all([
+          fetch('/v2/applications.json', { headers }).then(r => r.json()),
+          fetch('/v2/alerts_policies.json', { headers }).then(r => r.json()),
+          fetch('/v2/deployments.json', { headers }).then(r => r.json())
+        ]);
+
+        document.getElementById('appCount').textContent = apps.applications?.length || 0;
+        document.getElementById('policyCount').textContent = policies.policies?.length || 0;
+        document.getElementById('deployCount').textContent = deployments.deployments?.length || 0;
+      } catch (e) {
+        console.error('Failed to load stats:', e);
+      }
+    }
+
+    loadStats();
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab[onclick*="${tab}"]`).classList.add('active');
+
+      document.getElementById('rest-panel').classList.toggle('hidden', tab !== 'rest');
+      document.getElementById('graphql-panel').classList.toggle('hidden', tab !== 'graphql');
+    }
+
+    function tryEndpoint(method, path, body = '') {
+      document.getElementById('restMethod').value = method;
+      document.getElementById('restEndpoint').value = path;
+      document.getElementById('restBody').value = body;
+      switchTab('rest');
+      sendRestRequest();
+    }
+
+    function tryNrql(query) {
+      document.getElementById('gqlQuery').value = `{
+  actor {
+    account(id: 12345) {
+      nrql(query: "${query}") {
+        results
+      }
+    }
+  }
+}`;
+      switchTab('graphql');
+      sendGraphQLRequest();
+    }
+
+    async function sendRestRequest() {
+      const method = document.getElementById('restMethod').value;
+      const endpoint = document.getElementById('restEndpoint').value;
+      const apiKey = document.getElementById('apiKey').value;
+      const body = document.getElementById('restBody').value;
+
+      try {
+        const options = {
+          method,
+          headers: {
+            'Api-Key': apiKey,
+            'Content-Type': 'application/json'
+          }
+        };
+
+        if (method !== 'GET' && body) {
+          options.body = body;
+        }
+
+        const response = await fetch(endpoint, options);
+        const data = await response.json();
+
+        showResponse(response.status, data);
+        loadStats();
+      } catch (e) {
+        showResponse(0, { error: e.message });
+      }
+    }
+
+    async function sendGraphQLRequest() {
+      const query = document.getElementById('gqlQuery').value;
+      const apiKey = document.getElementById('gqlApiKey').value;
+
+      try {
+        const response = await fetch('/graphql', {
+          method: 'POST',
+          headers: {
+            'Api-Key': apiKey,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ query })
+        });
+
+        const data = await response.json();
+        showResponse(response.status, data);
+      } catch (e) {
+        showResponse(0, { error: e.message });
+      }
+    }
+
+    async function resetStore() {
+      try {
+        const response = await fetch('/mock/reset', { method: 'POST' });
+        const data = await response.json();
+        showResponse(response.status, data);
+        loadStats();
+      } catch (e) {
+        showResponse(0, { error: e.message });
+      }
+    }
+
+    function showResponse(status, data) {
+      const statusEl = document.getElementById('responseStatus');
+      const bodyEl = document.getElementById('responseBody');
+
+      statusEl.textContent = status || 'Error';
+      statusEl.className = 'response-status ' + (status >= 200 && status < 300 ? 'success' : 'error');
+      bodyEl.textContent = JSON.stringify(data, null, 2);
+    }
+  </script>
+</body>
+</html>
