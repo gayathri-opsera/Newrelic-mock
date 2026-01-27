@@ -168,11 +168,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git pull --rebase origin main
-
           if git diff --quiet; then
             echo "✅ No changes to commit"
           else
+            # Stash changes, pull, then apply stash (RULE 15)
+            git stash
+            git pull --rebase origin main
+            git stash pop
+
             git add .opsera-${{ env.APP_NAME }}/
             git commit -m "chore: configure subdomain for ${{ env.APP_NAME }}-${{ env.ENVIRONMENT }} [skip ci]"
             git push origin main
