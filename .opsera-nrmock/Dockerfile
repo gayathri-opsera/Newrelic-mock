@@ -20,6 +20,12 @@ COPY --from=builder /app/node_modules ./node_modules
 # Copy application source
 COPY package*.json ./
 COPY src ./src
+COPY scripts ./scripts
+
+# Environment variables for DynamoDB (can be overridden at runtime)
+ENV USE_DYNAMODB=true
+ENV DYNAMODB_TABLE=nrmock-store
+ENV AWS_REGION=us-west-2
 
 # Create non-root user for security
 RUN addgroup -g 1001 -S nodejs && \
