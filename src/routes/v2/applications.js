@@ -80,6 +80,50 @@ router.get('/applications/:id.json', async (req, res) => {
 });
 
 /**
+ * POST /v2/applications.json
+ * Register/create a new application (agent registration)
+ */
+router.post('/applications.json', async (req, res) => {
+  try {
+    const input = req.body.application || req.body;
+
+    if (!input.name) {
+      return res.status(400).json({
+        error: { title: 'Bad Request', message: 'Application name is required' }
+      });
+    }
+
+    const application = await Promise.resolve(store.createApplication({
+      name: input.name,
+      language: input.language || 'unknown',
+      health_status: input.health_status || 'gray',
+      reporting: true,
+      accountId: req.accountId || 12345,
+      application_summary: input.application_summary || {
+        response_time: 0,
+        throughput: 0,
+        error_rate: 0,
+        apdex_target: 0.5,
+        apdex_score: 1.0,
+        host_count: 1,
+        instance_count: 1
+      },
+      settings: input.settings || {
+        app_apdex_threshold: 0.5,
+        end_user_apdex_threshold: 7.0,
+        enable_real_user_monitoring: true,
+        use_server_side_config: false
+      }
+    }));
+
+    res.status(201).json({ application });
+  } catch (err) {
+    console.error('Error creating application:', err);
+    res.status(500).json({ error: { title: 'Internal Error', message: err.message } });
+  }
+});
+
+/**
  * PUT /v2/applications/:id.json
  * Update application settings
  */

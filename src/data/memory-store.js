@@ -208,6 +208,34 @@ const store = {
   // ============ Applications ============
   getApplications: () => data.applications,
   getApplication: (id) => data.applications.find(app => app.id === parseInt(id)),
+  createApplication: (input) => {
+    const newApp = {
+      id: ++counters.application,
+      name: input.name,
+      language: input.language || 'unknown',
+      health_status: input.health_status || 'gray',
+      reporting: input.reporting !== false,
+      last_reported_at: new Date().toISOString(),
+      accountId: input.accountId || 12345,
+      application_summary: input.application_summary || {
+        response_time: 0,
+        throughput: 0,
+        error_rate: 0,
+        apdex_target: 0.5,
+        apdex_score: 1.0,
+        host_count: 1,
+        instance_count: 1
+      },
+      settings: input.settings || {
+        app_apdex_threshold: 0.5,
+        end_user_apdex_threshold: 7.0,
+        enable_real_user_monitoring: true,
+        use_server_side_config: false
+      }
+    };
+    data.applications.push(newApp);
+    return newApp;
+  },
   updateApplication: (id, updates) => {
     const app = data.applications.find(app => app.id === parseInt(id));
     if (app && updates.application && updates.application.settings) {

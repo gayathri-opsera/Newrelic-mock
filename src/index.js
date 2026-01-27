@@ -8,6 +8,7 @@ const deploymentsRouter = require('./routes/v2/deployments');
 const metricsRouter = require('./routes/v2/metrics');
 const keyTransactionsRouter = require('./routes/v2/keyTransactions');
 const apiKeysRouter = require('./routes/v2/apiKeys');
+const agentRouter = require('./routes/agent');
 const { schema, rootResolver } = require('./routes/graphql');
 const store = require('./data/store');
 
@@ -36,6 +37,10 @@ app.post('/mock/reset', (req, res) => {
   store.reset();
   res.json({ message: 'Store reset to initial state', timestamp: new Date().toISOString() });
 });
+
+// Agent listener endpoints (uses license key, not API key)
+app.use('/agent_listener', agentRouter);
+app.use('/agent', agentRouter);
 
 // Apply auth middleware to all API routes
 app.use('/v2', authMiddleware);
@@ -95,6 +100,7 @@ app.listen(PORT, () => {
   console.log(`Dashboard: http://localhost:${PORT}/`);
   console.log(`REST API:  http://localhost:${PORT}/v2`);
   console.log(`GraphQL:   http://localhost:${PORT}/graphql`);
+  console.log(`Agent:     http://localhost:${PORT}/agent_listener`);
   console.log(`Health:    http://localhost:${PORT}/health`);
   console.log(`Reset:     POST http://localhost:${PORT}/mock/reset`);
 });
