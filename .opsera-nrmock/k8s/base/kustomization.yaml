@@ -9,7 +9,4 @@ commonLabels:
   app.kubernetes.io/name: nrmock
   app.kubernetes.io/managed-by: argocd
 
-images:
-  - name: nrmock
-    newName: PLACEHOLDER_ECR_URI
-    newTag: latest
+# Images are configured in overlays (not base) to avoid placeholder issues
