@@ -185,6 +185,7 @@ jobs:
       - name: Wait for ArgoCD Sync
         env:
           ENVIRONMENT: ${{ needs.verify-bootstrap.outputs.environment }}
+          IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
         run: |
           curl -LO "https://dl.k8s.io/release/v1.28.0/bin/linux/amd64/kubectl"
           chmod +x kubectl
@@ -196,7 +197,15 @@ jobs:
           MAX_ATTEMPTS=30
           ATTEMPT=1
 
-          echo "⏳ Waiting for ArgoCD sync..."
+          # Force ArgoCD to refresh and detect the new commit
+          echo "🔄 Forcing ArgoCD to refresh..."
+          $KUBECTL annotate application ${APP_FULL} -n argocd \
+            argocd.argoproj.io/refresh=hard --overwrite
+
+          # Wait a moment for ArgoCD to detect the change
+          sleep 5
+
+          echo "⏳ Waiting for ArgoCD sync with new image: ${IMAGE_TAG}..."
 
           while [ $ATTEMPT -le $MAX_ATTEMPTS ]; do
             SYNC_STATUS=$($KUBECTL get application ${APP_FULL} -n argocd \
@@ -205,19 +214,28 @@ jobs:
             HEALTH_STATUS=$($KUBECTL get application ${APP_FULL} -n argocd \
               -o jsonpath='{.status.health.status}' 2>/dev/null || echo "Unknown")
 
-            echo "[$ATTEMPT/$MAX_ATTEMPTS] Sync: ${SYNC_STATUS}, Health: ${HEALTH_STATUS}"
+            # Check if the expected image is deployed
+            DEPLOYED_IMAGE=$($KUBECTL get application ${APP_FULL} -n argocd \
+              -o jsonpath='{.status.summary.images[0]}' 2>/dev/null || echo "")
+
+            echo "[$ATTEMPT/$MAX_ATTEMPTS] Sync: ${SYNC_STATUS}, Health: ${HEALTH_STATUS}, Image: ${DEPLOYED_IMAGE}"
 
             if [ "$SYNC_STATUS" == "Unknown" ]; then
               echo "❌ Sync status Unknown - check ArgoCD repo access"
               exit 1
             fi
 
+            # Check both sync status AND that the new image is deployed
             if [ "$SYNC_STATUS" == "Synced" ] && [ "$HEALTH_STATUS" == "Healthy" ]; then
-              echo "✅ Application synced and healthy!"
-              exit 0
+              if [[ "$DEPLOYED_IMAGE" == *"${IMAGE_TAG}"* ]]; then
+                echo "✅ Application synced and healthy with new image!"
+                exit 0
+              else
+                echo "⏳ Synced but waiting for new image rollout..."
+              fi
             fi
 
-            sleep 20
+            sleep 10
             ATTEMPT=$((ATTEMPT + 1))
           done
 
