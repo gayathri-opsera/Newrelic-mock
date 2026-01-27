@@ -9,10 +9,10 @@ spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - PLACEHOLDER_SUBDOMAIN
+        - opsera-nrmock-labs.agent.opsera.dev
       secretName: nrmock-labs-tls
   rules:
-    - host: PLACEHOLDER_SUBDOMAIN
+    - host: opsera-nrmock-labs.agent.opsera.dev
       http:
         paths:
           - path: /
