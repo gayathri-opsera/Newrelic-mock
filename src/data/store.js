@@ -2,8 +2,94 @@
  * In-memory data store for mock New Relic API
  */
 
+// Helper to generate New Relic-style API keys
+function generateApiKey(type) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const keyLength = 32;
+  let key = '';
+  for (let i = 0; i < keyLength; i++) {
+    key += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+
+  const prefixes = {
+    USER: 'NRAK',      // User API Key (REST API access)
+    INGEST: 'NRII',    // Ingest License Key (send data)
+    BROWSER: 'NRJS'    // Browser monitoring key
+  };
+
+  return `${prefixes[type] || 'NRAK'}-${key}`;
+}
+
 // Initial seed data
 const initialData = {
+  // API Keys - New Relic style key management
+  apiKeys: [
+    {
+      id: 1,
+      key: 'NRAK-TESTKEYFORTESTING123456789012',
+      keyLastFour: '9012',
+      name: 'Default Test Key',
+      type: 'USER',
+      accountId: 12345,
+      userId: 1001,
+      createdAt: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString(),
+      notes: 'Default key for testing automation workflows',
+      permissions: ['read', 'write', 'admin']
+    },
+    {
+      id: 2,
+      key: 'NRAK-READONLYKEY12345678901234567',
+      keyLastFour: '4567',
+      name: 'Read-Only Key',
+      type: 'USER',
+      accountId: 12345,
+      userId: 1002,
+      createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+      notes: 'Key with read-only access for dashboards',
+      permissions: ['read']
+    },
+    {
+      id: 3,
+      key: 'NRII-INGESTKEY123456789012345678901',
+      keyLastFour: '8901',
+      name: 'Production Ingest Key',
+      type: 'INGEST',
+      accountId: 12345,
+      userId: null,
+      createdAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
+      notes: 'License key for APM agent data ingestion',
+      permissions: ['ingest']
+    },
+    {
+      id: 4,
+      key: 'NRJS-BROWSERKEY12345678901234567890',
+      keyLastFour: '7890',
+      name: 'Browser Monitoring Key',
+      type: 'BROWSER',
+      accountId: 12345,
+      userId: null,
+      createdAt: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString(),
+      notes: 'Key for browser agent',
+      permissions: ['browser']
+    }
+  ],
+
+  // Users for key ownership
+  users: [
+    {
+      id: 1001,
+      email: 'admin@example.com',
+      name: 'Admin User',
+      role: 'admin'
+    },
+    {
+      id: 1002,
+      email: 'readonly@example.com',
+      name: 'Read Only User',
+      role: 'user'
+    }
+  ],
+
   applications: [
     {
       id: 12345678,
@@ -358,10 +444,147 @@ let counters = {
   deployment: 400000,
   keyTransaction: 500000,
   dashboard: 200000,
-  nrqlCondition: 600000
+  nrqlCondition: 600000,
+  apiKey: 100
 };
 
 const store = {
+  // API Keys
+  getApiKeys: (accountId) => {
+    let keys = data.apiKeys;
+    if (accountId) {
+      keys = keys.filter(k => k.accountId === parseInt(accountId));
+    }
+    // Return keys without the actual key value (security)
+    return keys.map(k => ({
+      id: k.id,
+      keyLastFour: k.keyLastFour,
+      name: k.name,
+      type: k.type,
+      accountId: k.accountId,
+      userId: k.userId,
+      createdAt: k.createdAt,
+      notes: k.notes,
+      permissions: k.permissions
+    }));
+  },
+
+  getApiKey: (id) => {
+    const key = data.apiKeys.find(k => k.id === parseInt(id));
+    if (!key) return null;
+    // Return without the actual key value
+    return {
+      id: key.id,
+      keyLastFour: key.keyLastFour,
+      name: key.name,
+      type: key.type,
+      accountId: key.accountId,
+      userId: key.userId,
+      createdAt: key.createdAt,
+      notes: key.notes,
+      permissions: key.permissions
+    };
+  },
+
+  validateApiKey: (keyValue) => {
+    // Special case: allow any key starting with test- or stats- for backwards compatibility
+    if (keyValue && (keyValue.startsWith('test-') || keyValue.startsWith('stats-'))) {
+      return {
+        valid: true,
+        key: {
+          id: 0,
+          name: 'Legacy Test Key',
+          type: 'USER',
+          accountId: 12345,
+          permissions: ['read', 'write', 'admin']
+        }
+      };
+    }
+
+    const key = data.apiKeys.find(k => k.key === keyValue);
+    if (!key) {
+      return { valid: false, error: 'Invalid API key' };
+    }
+    return {
+      valid: true,
+      key: {
+        id: key.id,
+        name: key.name,
+        type: key.type,
+        accountId: key.accountId,
+        userId: key.userId,
+        permissions: key.permissions
+      }
+    };
+  },
+
+  createApiKey: (input) => {
+    const keyType = input.type || 'USER';
+    const newKeyValue = generateApiKey(keyType);
+
+    const newKey = {
+      id: ++counters.apiKey,
+      key: newKeyValue,
+      keyLastFour: newKeyValue.slice(-4),
+      name: input.name || `API Key ${counters.apiKey}`,
+      type: keyType,
+      accountId: input.accountId || 12345,
+      userId: input.userId || null,
+      createdAt: new Date().toISOString(),
+      notes: input.notes || '',
+      permissions: input.permissions || (keyType === 'USER' ? ['read', 'write'] : [keyType.toLowerCase()])
+    };
+
+    data.apiKeys.push(newKey);
+
+    // Return the full key only on creation (like real New Relic)
+    return {
+      id: newKey.id,
+      key: newKey.key,  // Full key shown only once
+      keyLastFour: newKey.keyLastFour,
+      name: newKey.name,
+      type: newKey.type,
+      accountId: newKey.accountId,
+      userId: newKey.userId,
+      createdAt: newKey.createdAt,
+      notes: newKey.notes,
+      permissions: newKey.permissions
+    };
+  },
+
+  updateApiKey: (id, updates) => {
+    const key = data.apiKeys.find(k => k.id === parseInt(id));
+    if (!key) return null;
+
+    if (updates.name) key.name = updates.name;
+    if (updates.notes !== undefined) key.notes = updates.notes;
+
+    return {
+      id: key.id,
+      keyLastFour: key.keyLastFour,
+      name: key.name,
+      type: key.type,
+      accountId: key.accountId,
+      userId: key.userId,
+      createdAt: key.createdAt,
+      notes: key.notes,
+      permissions: key.permissions
+    };
+  },
+
+  deleteApiKey: (id) => {
+    const index = data.apiKeys.findIndex(k => k.id === parseInt(id));
+    if (index > -1) {
+      data.apiKeys.splice(index, 1);
+      return true;
+    }
+    return false;
+  },
+
+  // Get users (for key ownership)
+  getUsers: () => data.users,
+  getUser: (id) => data.users.find(u => u.id === parseInt(id)),
+
   // Applications
   getApplications: () => data.applications,
   getApplication: (id) => data.applications.find(app => app.id === parseInt(id)),
@@ -531,7 +754,8 @@ const store = {
       deployment: 400000,
       keyTransaction: 500000,
       dashboard: 200000,
-      nrqlCondition: 600000
+      nrqlCondition: 600000,
+      apiKey: 100
     };
   }
 };

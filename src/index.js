@@ -7,6 +7,7 @@ const alertsRouter = require('./routes/v2/alerts');
 const deploymentsRouter = require('./routes/v2/deployments');
 const metricsRouter = require('./routes/v2/metrics');
 const keyTransactionsRouter = require('./routes/v2/keyTransactions');
+const apiKeysRouter = require('./routes/v2/apiKeys');
 const { schema, rootResolver } = require('./routes/graphql');
 const store = require('./data/store');
 
@@ -59,6 +60,7 @@ app.use('/v2', alertsRouter);
 app.use('/v2', deploymentsRouter);
 app.use('/v2', metricsRouter);
 app.use('/v2', keyTransactionsRouter);
+app.use('/v2', apiKeysRouter);
 
 // GraphQL endpoint
 app.use('/graphql', graphqlHTTP({
