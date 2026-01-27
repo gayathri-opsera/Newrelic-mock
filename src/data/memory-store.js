@@ -36,54 +36,7 @@ const initialData = {
     { id: 1001, email: 'admin@example.com', name: 'Admin User', role: 'admin' }
   ],
 
-  applications: [
-    {
-      id: 1,
-      name: 'Production Web App',
-      language: 'nodejs',
-      health_status: 'green',
-      reporting: true,
-      last_reported_at: new Date().toISOString(),
-      application_summary: {
-        response_time: 45.2,
-        throughput: 1250,
-        error_rate: 0.5,
-        apdex_target: 0.5,
-        apdex_score: 0.95,
-        host_count: 4,
-        instance_count: 8
-      },
-      settings: {
-        app_apdex_threshold: 0.5,
-        end_user_apdex_threshold: 7.0,
-        enable_real_user_monitoring: true,
-        use_server_side_config: false
-      }
-    },
-    {
-      id: 2,
-      name: 'API Gateway Service',
-      language: 'java',
-      health_status: 'yellow',
-      reporting: true,
-      last_reported_at: new Date().toISOString(),
-      application_summary: {
-        response_time: 120.5,
-        throughput: 850,
-        error_rate: 2.1,
-        apdex_target: 0.5,
-        apdex_score: 0.82,
-        host_count: 2,
-        instance_count: 4
-      },
-      settings: {
-        app_apdex_threshold: 0.5,
-        end_user_apdex_threshold: 7.0,
-        enable_real_user_monitoring: false,
-        use_server_side_config: true
-      }
-    }
-  ],
+  applications: [],
 
   alertPolicies: [],
   alertConditions: [],
@@ -111,7 +64,7 @@ let data = JSON.parse(JSON.stringify(initialData));
 // ID counters
 let counters = {
   apiKey: 1,
-  application: 2,
+  application: 0,
   alertPolicy: 0,
   alertCondition: 0,
   deployment: 0,
@@ -414,7 +367,7 @@ const store = {
     data = JSON.parse(JSON.stringify(initialData));
     counters = {
       apiKey: 1,
-      application: 2,
+      application: 0,
       alertPolicy: 0,
       alertCondition: 0,
       deployment: 0,
