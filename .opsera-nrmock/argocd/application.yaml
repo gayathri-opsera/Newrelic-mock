@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nrmock-labs
+  namespace: argocd
+  labels:
+    app: nrmock
+    environment: labs
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/opsera-agentic/Newrelic-mock.git
+    targetRevision: main
+    path: .opsera-nrmock/k8s/overlays/labs
+  destination:
+    name: opsera-usw2-np
+    namespace: nrmock-labs
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true

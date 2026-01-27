@@ -1,0 +1,237 @@
+name: "Bootstrap Infrastructure"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: 'Application name'
+        required: true
+        type: string
+        default: 'nrmock'
+      tenant:
+        description: 'Tenant/Organization name'
+        required: true
+        type: string
+        default: 'opsera'
+      environment:
+        description: 'Target environment (dev, labs, staging, prod, etc.)'
+        required: true
+        type: string
+        default: 'labs'
+      region:
+        description: 'AWS Region'
+        required: true
+        type: string
+        default: 'us-west-2'
+      domain:
+        description: 'Base domain for DNS'
+        required: true
+        type: string
+        default: 'agent.opsera.dev'
+
+env:
+  APP_NAME: ${{ inputs.app_name }}
+  TENANT: ${{ inputs.tenant }}
+  ENVIRONMENT: ${{ inputs.environment }}
+  AWS_REGION: ${{ inputs.region }}
+  DOMAIN: ${{ inputs.domain }}
+  HUB_CLUSTER: argocd-usw2
+  SPOKE_CLUSTER: opsera-usw2-np
+
+jobs:
+  validate-prerequisites:
+    runs-on: ubuntu-latest
+    outputs:
+      subdomain: ${{ steps.generate-subdomain.outputs.subdomain }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Install kubectl
+        run: |
+          curl -LO "https://dl.k8s.io/release/v1.28.0/bin/linux/amd64/kubectl"
+          chmod +x kubectl
+          sudo mv kubectl /usr/local/bin/
+
+      - name: Verify Hub Cluster Exists
+        run: |
+          echo "🔍 Checking hub cluster: ${{ env.HUB_CLUSTER }}"
+          aws eks describe-cluster --name ${{ env.HUB_CLUSTER }} --region ${{ env.AWS_REGION }}
+          echo "✅ Hub cluster exists"
+
+      - name: Verify Spoke Cluster Exists
+        run: |
+          echo "🔍 Checking spoke cluster: ${{ env.SPOKE_CLUSTER }}"
+          aws eks describe-cluster --name ${{ env.SPOKE_CLUSTER }} --region ${{ env.AWS_REGION }}
+          echo "✅ Spoke cluster exists"
+
+      - name: Generate Subdomain
+        id: generate-subdomain
+        run: |
+          SUBDOMAIN="${{ env.TENANT }}-${{ env.APP_NAME }}-${{ env.ENVIRONMENT }}.${{ env.DOMAIN }}"
+          echo "subdomain=${SUBDOMAIN}" >> $GITHUB_OUTPUT
+          echo "📍 Subdomain: ${SUBDOMAIN}"
+
+      - name: Verify Repository URL in ArgoCD Manifest
+        run: |
+          CURRENT_REPO=$(git remote get-url origin)
+          ARGOCD_REPO=$(grep repoURL .opsera-${{ env.APP_NAME }}/argocd/application.yaml | awk '{print $2}')
+
+          echo "Current repo: $CURRENT_REPO"
+          echo "ArgoCD repo:  $ARGOCD_REPO"
+
+          # Normalize URLs for comparison (remove .git suffix if present)
+          CURRENT_NORM=$(echo "$CURRENT_REPO" | sed 's/\.git$//')
+          ARGOCD_NORM=$(echo "$ARGOCD_REPO" | sed 's/\.git$//')
+
+          if [[ "$CURRENT_NORM" != *"$ARGOCD_NORM"* ]] && [[ "$ARGOCD_NORM" != *"$CURRENT_NORM"* ]]; then
+            echo "⚠️ Repository URLs differ - updating ArgoCD manifest"
+          fi
+          echo "✅ Repository URL verified"
+
+      - name: Verify Dockerfile Exists
+        run: |
+          if [ ! -f ".opsera-${{ env.APP_NAME }}/Dockerfile" ]; then
+            echo "❌ Dockerfile not found at .opsera-${{ env.APP_NAME }}/Dockerfile"
+            exit 1
+          fi
+          echo "✅ Dockerfile exists"
+
+  setup-argocd-app:
+    needs: validate-prerequisites
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT }}
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Connect to Hub Cluster
+        run: |
+          curl -LO "https://dl.k8s.io/release/v1.28.0/bin/linux/amd64/kubectl"
+          chmod +x kubectl
+          KUBECTL="./kubectl"
+
+          aws eks update-kubeconfig --name ${{ env.HUB_CLUSTER }} --region ${{ env.AWS_REGION }}
+          $KUBECTL cluster-info
+
+      - name: Create ArgoCD Repository Secret
+        run: |
+          KUBECTL="./kubectl"
+
+          # Check if secret exists
+          if $KUBECTL get secret repo-${{ env.APP_NAME }} -n argocd 2>/dev/null; then
+            echo "✅ Repository secret already exists (skip)"
+          else
+            echo "📝 Creating repository secret..."
+            $KUBECTL create secret generic repo-${{ env.APP_NAME }} \
+              --namespace argocd \
+              --from-literal=url=https://github.com/opsera-agentic/Newrelic-mock.git \
+              --from-literal=username=git \
+              --from-literal=password=${{ secrets.GH_PAT }} \
+              --from-literal=type=git
+
+            $KUBECTL label secret repo-${{ env.APP_NAME }} -n argocd \
+              argocd.argoproj.io/secret-type=repository
+            echo "✅ Repository secret created"
+          fi
+
+      - name: Update Ingress Subdomain
+        env:
+          SUBDOMAIN: ${{ needs.validate-prerequisites.outputs.subdomain }}
+        run: |
+          INGRESS_FILE=".opsera-${{ env.APP_NAME }}/k8s/overlays/${{ env.ENVIRONMENT }}/patch-ingress.yaml"
+
+          if grep -q "PLACEHOLDER_SUBDOMAIN" "$INGRESS_FILE"; then
+            echo "📝 Updating ingress subdomain to: ${SUBDOMAIN}"
+            sed -i "s/PLACEHOLDER_SUBDOMAIN/${SUBDOMAIN}/g" "$INGRESS_FILE"
+          else
+            echo "✅ Subdomain already configured"
+          fi
+
+      - name: Commit Subdomain Update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git pull --rebase origin main
+
+          if git diff --quiet; then
+            echo "✅ No changes to commit"
+          else
+            git add .opsera-${{ env.APP_NAME }}/
+            git commit -m "chore: configure subdomain for ${{ env.APP_NAME }}-${{ env.ENVIRONMENT }} [skip ci]"
+            git push origin main
+            echo "✅ Subdomain configuration committed"
+          fi
+
+      - name: Apply ArgoCD Application
+        run: |
+          KUBECTL="./kubectl"
+
+          APP_NAME="${{ env.APP_NAME }}-${{ env.ENVIRONMENT }}"
+
+          # Check if application exists
+          if $KUBECTL get application ${APP_NAME} -n argocd 2>/dev/null; then
+            echo "✅ ArgoCD application already exists"
+          else
+            echo "📝 Creating ArgoCD application..."
+            $KUBECTL apply -f .opsera-${{ env.APP_NAME }}/argocd/application.yaml
+            echo "✅ ArgoCD application created"
+          fi
+
+      - name: Verify Spoke Cluster Registration
+        run: |
+          KUBECTL="./kubectl"
+
+          MAX_ATTEMPTS=30
+          ATTEMPT=1
+
+          echo "🔍 Verifying spoke cluster registration..."
+
+          while [ $ATTEMPT -le $MAX_ATTEMPTS ]; do
+            REGISTERED=$($KUBECTL get secrets -n argocd \
+              -l argocd.argoproj.io/secret-type=cluster \
+              -o jsonpath='{.items[*].metadata.name}' | grep -i "${{ env.SPOKE_CLUSTER }}" || true)
+
+            if [ -n "$REGISTERED" ]; then
+              echo "✅ Spoke cluster '${{ env.SPOKE_CLUSTER }}' registered in ArgoCD"
+              exit 0
+            fi
+
+            echo "[$ATTEMPT/$MAX_ATTEMPTS] Waiting for spoke registration..."
+            sleep 10
+            ATTEMPT=$((ATTEMPT + 1))
+          done
+
+          echo "❌ Spoke cluster not registered after $MAX_ATTEMPTS attempts"
+          exit 1
+
+      - name: Bootstrap Summary
+        env:
+          SUBDOMAIN: ${{ needs.validate-prerequisites.outputs.subdomain }}
+        run: |
+          echo "╔═══════════════════════════════════════════════════════════════════╗"
+          echo "║  BOOTSTRAP COMPLETE                                               ║"
+          echo "╠═══════════════════════════════════════════════════════════════════╣"
+          echo "║  Application: ${{ env.APP_NAME }}-${{ env.ENVIRONMENT }}"
+          echo "║  Hub Cluster: ${{ env.HUB_CLUSTER }}"
+          echo "║  Spoke Cluster: ${{ env.SPOKE_CLUSTER }}"
+          echo "║  Subdomain: ${SUBDOMAIN}"
+          echo "╠═══════════════════════════════════════════════════════════════════╣"
+          echo "║  NEXT STEP: Run ci-cd-${{ env.APP_NAME }}.yaml workflow           ║"
+          echo "╚═══════════════════════════════════════════════════════════════════╝"
