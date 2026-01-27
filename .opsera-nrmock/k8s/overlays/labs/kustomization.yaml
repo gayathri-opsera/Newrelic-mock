@@ -17,4 +17,4 @@ commonLabels:
 images:
   - name: nrmock
     newName: 792373136340.dkr.ecr.us-west-2.amazonaws.com/nrmock
-    newTag: 0207ea4-20260127110326
+    newTag: 65744d8-20260127112103
