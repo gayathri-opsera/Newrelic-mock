@@ -170,7 +170,7 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Mock New Relic API server running on port ${PORT}`);
+  console.log(`Mock New Relic API v1.2.0 running on port ${PORT}`);
   console.log(`Dashboard: http://localhost:${PORT}/`);
   console.log(`REST API:  http://localhost:${PORT}/v2`);
   console.log(`GraphQL:   http://localhost:${PORT}/graphql`);
