@@ -223,18 +223,27 @@ jobs:
 
           APP_NAME="${{ env.APP_NAME }}-${{ inputs.environment }}"
 
-          echo "### 🔄 ArgoCD Debug: ${APP_NAME}" >> $GITHUB_STEP_SUMMARY
+          echo "=== ArgoCD Application Status ==="
+          kubectl get application "${APP_NAME}" -n argocd -o wide 2>/dev/null || echo "Application not found"
 
-          echo "**Application Status:**" >> $GITHUB_STEP_SUMMARY
-          echo '```yaml' >> $GITHUB_STEP_SUMMARY
-          kubectl get application "${APP_NAME}" -n argocd -o yaml 2>/dev/null >> $GITHUB_STEP_SUMMARY || echo "Application not found" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo ""
+          echo "=== Sync Status ==="
+          kubectl get application "${APP_NAME}" -n argocd -o jsonpath='{.status.sync.status}' 2>/dev/null && echo "" || echo "Unknown"
 
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Repository Secret:**" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          kubectl get secret "repo-${{ env.APP_NAME }}" -n argocd 2>/dev/null && echo "✅ Repository secret exists" >> $GITHUB_STEP_SUMMARY || echo "❌ Repository secret NOT FOUND" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo "=== Health Status ==="
+          kubectl get application "${APP_NAME}" -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null && echo "" || echo "Unknown"
+
+          echo ""
+          echo "=== Conditions/Errors ==="
+          kubectl get application "${APP_NAME}" -n argocd -o jsonpath='{.status.conditions[*].message}' 2>/dev/null && echo "" || echo "No conditions"
+
+          echo ""
+          echo "=== Operation State ==="
+          kubectl get application "${APP_NAME}" -n argocd -o jsonpath='{.status.operationState.message}' 2>/dev/null && echo "" || echo "No operation state"
+
+          echo ""
+          echo "=== Repository Secret ==="
+          kubectl get secret "repo-${{ env.APP_NAME }}" -n argocd 2>/dev/null || echo "Secret not found"
 
   # ════════════════════════════════════════════════════════════════════════════
   # Force Sync
