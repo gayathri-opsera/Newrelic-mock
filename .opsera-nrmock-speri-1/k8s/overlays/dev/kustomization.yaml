@@ -30,9 +30,6 @@ patches:
       - op: replace
         path: /spec/rules/0/host
         value: opsera-nrmock-speri-1-dev.agent.opsera.dev
-      - op: replace
-        path: /spec/tls/0/hosts/0
-        value: opsera-nrmock-speri-1-dev.agent.opsera.dev
 
   # Set replicas for dev
   - target:
