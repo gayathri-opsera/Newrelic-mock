@@ -12,7 +12,7 @@
 # RULE 63: Creates ArgoCD repository secret with GH_PAT
 # ════════════════════════════════════════════════════════════════════════════
 
-name: "00 Bootstrap Infrastructure - nrmock-speri-1"
+name: Bootstrap nrmock-speri-1
 
 on:
   workflow_dispatch:
