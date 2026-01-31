@@ -1,6 +1,6 @@
 {
   "name": "mock-newrelic",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Mock New Relic API server for testing automation workflows",
   "main": "src/index.js",
   "scripts": {
