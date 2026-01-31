@@ -69,6 +69,21 @@ jobs:
           IMAGE_TAG="${SHORT_SHA}-${TIMESTAMP}"
           echo "image_tag=${IMAGE_TAG}" >> $GITHUB_OUTPUT
 
+      - name: Ensure ECR Repository Exists
+        run: |
+          REPO_NAME="${{ env.TENANT }}/${{ env.APP_NAME }}"
+          if aws ecr describe-repositories --repository-names "${REPO_NAME}" --region ${{ env.AWS_REGION }} 2>/dev/null; then
+            echo "ECR repository already exists"
+          else
+            echo "Creating ECR repository: ${REPO_NAME}"
+            aws ecr create-repository \
+              --repository-name "${REPO_NAME}" \
+              --region ${{ env.AWS_REGION }} \
+              --image-scanning-configuration scanOnPush=true \
+              --tags Key=tenant,Value=${{ env.TENANT }} Key=app,Value=${{ env.APP_NAME }}
+            echo "ECR repository created"
+          fi
+
       - name: Login to ECR
         run: |
           aws ecr get-login-password --region ${{ env.AWS_REGION }} | \
