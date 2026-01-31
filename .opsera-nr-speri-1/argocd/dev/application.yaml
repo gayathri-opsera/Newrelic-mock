@@ -1,0 +1,36 @@
+# ArgoCD Application for nr-speri-1 DEV environment
+# RULE 59: Use destination.name for hub-spoke architecture
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nr-speri-1-dev
+  namespace: argocd
+  labels:
+    tenant: opseratest
+    app: nr-speri-1
+    environment: dev
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/opsera-agentic/Newrelic-mock.git
+    targetRevision: HEAD
+    path: .opsera-nr-speri-1/k8s/overlays/dev
+
+  destination:
+    # CRITICAL (RULE 59): Use 'name' for spoke cluster, NOT 'server'
+    name: opseratest-usw2-np
+    namespace: opseratest-nr-speri-1-dev
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

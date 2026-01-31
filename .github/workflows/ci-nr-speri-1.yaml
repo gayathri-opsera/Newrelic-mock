@@ -1,0 +1,268 @@
+# CI/CD Pipeline for nr-speri-1
+# Opsera Code-to-Cloud Enterprise v0.901
+# L597: Dockerfile in project root, NOT in .opsera folder
+
+name: "CI/CD nr-speri-1"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'package*.json'
+      - 'Dockerfile'
+      - '.opsera-nr-speri-1/**'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - qa
+          - staging
+
+env:
+  APP_NAME: nr-speri-1
+  TENANT: opseratest
+  AWS_REGION: us-west-2
+  HUB_CLUSTER: argocd-usw2
+  SPOKE_CLUSTER: opseratest-usw2-np
+  DOMAIN: agent.opsera.dev
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  verify-bootstrap:
+    name: "1. Verify Bootstrap"
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.env.outputs.environment }}
+      ecr_repo: ${{ steps.ecr.outputs.repo }}
+      image_tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Determine Environment
+        id: env
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "environment=dev" >> $GITHUB_OUTPUT
+          else
+            echo "environment=${{ inputs.environment }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check ECR Repository (RULE 75)
+        id: ecr
+        run: |
+          AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          ECR_REPO="${AWS_ACCOUNT_ID}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.TENANT }}/${{ env.APP_NAME }}"
+
+          # Create if not exists
+          aws ecr describe-repositories --repository-names "${{ env.TENANT }}/${{ env.APP_NAME }}" 2>/dev/null || \
+            aws ecr create-repository --repository-name "${{ env.TENANT }}/${{ env.APP_NAME }}" \
+              --image-scanning-configuration scanOnPush=true
+
+          echo "repo=$ECR_REPO" >> $GITHUB_OUTPUT
+
+      - name: Generate Image Tag
+        id: tag
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          TIMESTAMP=$(date +%Y%m%d%H%M%S)
+          TAG="${SHORT_SHA}-${TIMESTAMP}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "Image tag: $TAG"
+
+  build-and-push:
+    name: "2. Build & Push"
+    needs: [verify-bootstrap]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        run: |
+          aws ecr get-login-password --region ${{ env.AWS_REGION }} | \
+            docker login --username AWS --password-stdin ${{ needs.verify-bootstrap.outputs.ecr_repo }}
+
+      - name: Build Image
+        run: |
+          # L597: Dockerfile is in project root
+          docker build \
+            -t ${{ needs.verify-bootstrap.outputs.ecr_repo }}:${{ needs.verify-bootstrap.outputs.image_tag }} \
+            -t ${{ needs.verify-bootstrap.outputs.ecr_repo }}:latest \
+            -f Dockerfile .
+
+      - name: Push Image
+        run: |
+          docker push ${{ needs.verify-bootstrap.outputs.ecr_repo }}:${{ needs.verify-bootstrap.outputs.image_tag }}
+          docker push ${{ needs.verify-bootstrap.outputs.ecr_repo }}:latest
+
+      - name: Image Summary
+        run: |
+          echo "### Docker Image" >> $GITHUB_STEP_SUMMARY
+          echo "- **Repository:** \`${{ needs.verify-bootstrap.outputs.ecr_repo }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Tag:** \`${{ needs.verify-bootstrap.outputs.image_tag }}\`" >> $GITHUB_STEP_SUMMARY
+
+  update-manifests:
+    name: "3. Update Manifests"
+    needs: [verify-bootstrap, build-and-push]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT }}
+
+      - name: Update Kustomization
+        env:
+          ECR_REPO: ${{ needs.verify-bootstrap.outputs.ecr_repo }}
+          IMAGE_TAG: ${{ needs.verify-bootstrap.outputs.image_tag }}
+          ENVIRONMENT: ${{ needs.verify-bootstrap.outputs.environment }}
+        run: |
+          KUSTOMIZATION_FILE=".opsera-${{ env.APP_NAME }}/k8s/overlays/${ENVIRONMENT}/kustomization.yaml"
+
+          # Update image reference
+          sed -i "s|newName: .*|newName: ${ECR_REPO}|" "$KUSTOMIZATION_FILE"
+          sed -i "s|newTag: .*|newTag: ${IMAGE_TAG}|" "$KUSTOMIZATION_FILE"
+
+          cat "$KUSTOMIZATION_FILE"
+
+      - name: Commit and Push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add .opsera-${{ env.APP_NAME }}/k8s/overlays/
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "chore: update ${{ env.APP_NAME }} image to ${{ needs.verify-bootstrap.outputs.image_tag }} [skip ci]
+
+Environment: ${{ needs.verify-bootstrap.outputs.environment }}
+Image: ${{ needs.verify-bootstrap.outputs.ecr_repo }}:${{ needs.verify-bootstrap.outputs.image_tag }}
+
+Co-Authored-By: Opsera DevOps Agent <noreply@opsera.io>"
+
+            git pull --rebase origin main
+            git push origin main
+          fi
+
+  sync-argocd:
+    name: "4. Sync ArgoCD"
+    needs: [verify-bootstrap, update-manifests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Configure kubectl for hub cluster
+        run: |
+          aws eks update-kubeconfig --name ${{ env.HUB_CLUSTER }} --region ${{ env.AWS_REGION }}
+
+      - name: Force Sync ArgoCD (RULE 66)
+        run: |
+          APP_NAME="${{ env.APP_NAME }}-${{ needs.verify-bootstrap.outputs.environment }}"
+
+          # Force hard refresh
+          kubectl annotate application "$APP_NAME" -n argocd \
+            argocd.argoproj.io/refresh=hard --overwrite || true
+
+          echo "Triggered ArgoCD sync for $APP_NAME"
+
+  monitor-deployment:
+    name: "5. Monitor Deployment"
+    needs: [verify-bootstrap, sync-argocd]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Configure kubectl for spoke cluster
+        run: |
+          aws eks update-kubeconfig --name ${{ env.SPOKE_CLUSTER }} --region ${{ env.AWS_REGION }}
+
+      - name: Wait for Deployment (RULE 43)
+        timeout-minutes: 5
+        run: |
+          NAMESPACE="${{ env.TENANT }}-${{ env.APP_NAME }}-${{ needs.verify-bootstrap.outputs.environment }}"
+          DEPLOYMENT="${{ env.APP_NAME }}"
+
+          echo "Waiting for deployment in namespace: $NAMESPACE"
+
+          # Wait for namespace to exist
+          for i in {1..30}; do
+            if kubectl get namespace "$NAMESPACE" 2>/dev/null; then
+              echo "Namespace exists"
+              break
+            fi
+            echo "Waiting for namespace ($i/30)..."
+            sleep 10
+          done
+
+          # Wait for deployment to be ready
+          kubectl rollout status deployment/"$DEPLOYMENT" -n "$NAMESPACE" --timeout=300s || true
+
+          # Get pod status
+          echo "### Pod Status" >> $GITHUB_STEP_SUMMARY
+          kubectl get pods -n "$NAMESPACE" -o wide >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "No pods found"
+
+  summary:
+    name: "6. Summary"
+    needs: [verify-bootstrap, monitor-deployment]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate Summary
+        env:
+          ENVIRONMENT: ${{ needs.verify-bootstrap.outputs.environment }}
+          IMAGE_TAG: ${{ needs.verify-bootstrap.outputs.image_tag }}
+        run: |
+          cat << EOF >> $GITHUB_STEP_SUMMARY
+          ## Deployment Summary
+
+          | Field | Value |
+          |-------|-------|
+          | **Application** | \`${{ env.APP_NAME }}\` |
+          | **Environment** | \`${ENVIRONMENT}\` |
+          | **Image Tag** | \`${IMAGE_TAG}\` |
+          | **Namespace** | \`${{ env.TENANT }}-${{ env.APP_NAME }}-${ENVIRONMENT}\` |
+
+          ### URLs
+
+          - **Application:** https://${{ env.TENANT }}-${{ env.APP_NAME }}-${ENVIRONMENT}.${{ env.DOMAIN }}
+          - **Health Check:** https://${{ env.TENANT }}-${{ env.APP_NAME }}-${ENVIRONMENT}.${{ env.DOMAIN }}/health
+
+          ### ArgoCD
+
+          - **Application:** \`${{ env.APP_NAME }}-${ENVIRONMENT}\`
+          - **Spoke Cluster:** \`${{ env.SPOKE_CLUSTER }}\`
+
+          EOF
