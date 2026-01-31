@@ -19,7 +19,7 @@ commonLabels:
 images:
   - name: nrmock-speri-1
     newName: PLACEHOLDER_ECR_URI
-    newTag: b825a01-20260131110133
+    newTag: 10979d5-20260131111055
 
 patches:
   # Update Ingress host for dev environment
