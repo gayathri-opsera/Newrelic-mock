@@ -13,14 +13,8 @@ metadata:
     app: nrmock-speri-1
   annotations:
     kubernetes.io/ingress.class: nginx
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
   ingressClassName: nginx
-  tls:
-    - hosts:
-        - PLACEHOLDER_SUBDOMAIN
-      secretName: nrmock-speri-1-tls
   rules:
     - host: PLACEHOLDER_SUBDOMAIN
       http:
