@@ -10,7 +10,7 @@
 # RULE 66: Force ArgoCD sync after manifest updates
 # ════════════════════════════════════════════════════════════════════════════
 
-name: "🚀 CI/CD Build & Push - nrmock-speri-1"
+name: "CI nrmock-speri-1"
 
 on:
   push:
@@ -23,9 +23,10 @@ on:
     inputs:
       environment:
         description: 'Target environment'
+        required: true
         type: choice
         options: [dev, qa, staging]
-        default: 'dev'
+        default: dev
       image_tag:
         description: 'Use existing image tag (skip build)'
         type: string
