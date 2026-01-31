@@ -12,8 +12,10 @@ resources:
   - ../../base
   - namespace.yaml
 
-commonLabels:
-  environment: dev
+labels:
+  - pairs:
+      environment: dev
+    includeSelectors: false
 
 # Image will be updated by CI/CD pipeline
 images:

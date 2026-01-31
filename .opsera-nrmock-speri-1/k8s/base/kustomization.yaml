@@ -11,7 +11,9 @@ resources:
   - service.yaml
   - ingress.yaml
 
-commonLabels:
-  app.kubernetes.io/name: nrmock-speri-1
-  app.kubernetes.io/managed-by: argocd
-  tenant: opsera
+labels:
+  - pairs:
+      app.kubernetes.io/name: nrmock-speri-1
+      app.kubernetes.io/managed-by: argocd
+      tenant: opsera
+    includeSelectors: false
