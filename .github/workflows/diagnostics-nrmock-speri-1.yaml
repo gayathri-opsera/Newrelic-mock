@@ -281,17 +281,33 @@ jobs:
 
           APP_NAME="${{ env.APP_NAME }}-${{ inputs.environment }}"
 
+          echo "=== Before Sync ==="
+          kubectl get application "${APP_NAME}" -n argocd -o wide || echo "App not found"
+
           # Hard refresh
+          echo ""
+          echo "=== Triggering Hard Refresh ==="
           kubectl annotate application "${APP_NAME}" -n argocd \
             argocd.argoproj.io/refresh=hard --overwrite 2>/dev/null || echo "Failed to annotate"
 
-          echo "✅ Force sync triggered" >> $GITHUB_STEP_SUMMARY
+          sleep 5
 
-          sleep 15
+          # Patch to trigger sync
+          echo ""
+          echo "=== Patching to trigger sync ==="
+          kubectl patch application "${APP_NAME}" -n argocd --type=merge \
+            -p '{"operation":{"initiatedBy":{"username":"automation"},"sync":{"syncStrategy":{"apply":{"force":true}},"prune":true}}}' 2>/dev/null || echo "Patch failed - will try direct sync"
+
+          sleep 20
+
+          echo ""
+          echo "=== After Sync ==="
+          kubectl get application "${APP_NAME}" -n argocd -o wide || echo "App not found"
 
           STATUS=$(kubectl get application "${APP_NAME}" -n argocd \
             -o jsonpath='{.status.sync.status}' 2>/dev/null || echo "Unknown")
           HEALTH=$(kubectl get application "${APP_NAME}" -n argocd \
             -o jsonpath='{.status.health.status}' 2>/dev/null || echo "Unknown")
 
+          echo "Final Status: Sync=${STATUS} Health=${HEALTH}"
           echo "**Status after sync:** Sync=\`${STATUS}\` Health=\`${HEALTH}\`" >> $GITHUB_STEP_SUMMARY
