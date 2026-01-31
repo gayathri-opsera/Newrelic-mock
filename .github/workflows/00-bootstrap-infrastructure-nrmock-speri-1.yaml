@@ -19,17 +19,18 @@ on:
     inputs:
       environment:
         description: 'Environment to bootstrap'
+        required: true
         type: choice
         options:
           - dev
           - qa
           - staging
-        default: 'dev'
+        default: dev
       proceed:
         description: 'I confirm proceeding with bootstrap'
+        required: true
         type: boolean
         default: false
-        required: true
 
 env:
   APP_NAME: nrmock-speri-1
