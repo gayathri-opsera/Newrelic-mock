@@ -12,7 +12,7 @@
 # RULE 63: Creates ArgoCD repository secret with GH_PAT
 # ════════════════════════════════════════════════════════════════════════════
 
-name: "00 🏗️ Bootstrap Infrastructure - nrmock-speri-1"
+name: "00 Bootstrap Infrastructure - nrmock-speri-1"
 
 on:
   workflow_dispatch:
@@ -20,10 +20,13 @@ on:
       environment:
         description: 'Environment to bootstrap'
         type: choice
-        options: [dev, qa, staging]
+        options:
+          - dev
+          - qa
+          - staging
         default: 'dev'
       proceed:
-        description: '☑️ I confirm proceeding with bootstrap'
+        description: 'I confirm proceeding with bootstrap'
         type: boolean
         default: false
         required: true
