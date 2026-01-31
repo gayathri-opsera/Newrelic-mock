@@ -19,9 +19,6 @@ spec:
       labels:
         app: nrmock-speri-1
     spec:
-      # RULE 81: imagePullSecrets REQUIRED for private ECR registries
-      imagePullSecrets:
-        - name: ecr-registry-secret
       containers:
         - name: nrmock-speri-1
           image: nrmock-speri-1:latest
