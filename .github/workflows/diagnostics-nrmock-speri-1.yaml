@@ -251,13 +251,26 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Delete Deployment (to reset immutable fields)
+        run: |
+          aws eks update-kubeconfig --name ${{ env.SPOKE_CLUSTER }} --region ${{ env.AWS_REGION }}
+          NAMESPACE="${{ env.TENANT }}-${{ env.APP_NAME }}-${{ inputs.environment }}"
+
+          echo "### ⚡ Force Sync" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          if kubectl get deployment ${{ env.APP_NAME }} -n "${NAMESPACE}" &>/dev/null; then
+            kubectl delete deployment ${{ env.APP_NAME }} -n "${NAMESPACE}"
+            echo "✅ Deleted deployment to reset immutable fields" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "ℹ️ No deployment found to delete" >> $GITHUB_STEP_SUMMARY
+          fi
+
       - name: Force Sync ArgoCD
         run: |
           aws eks update-kubeconfig --name ${{ env.HUB_CLUSTER }} --region ${{ env.AWS_REGION }}
 
           APP_NAME="${{ env.APP_NAME }}-${{ inputs.environment }}"
-
-          echo "### ⚡ Force Sync: ${APP_NAME}" >> $GITHUB_STEP_SUMMARY
 
           # Hard refresh
           kubectl annotate application "${APP_NAME}" -n argocd \
@@ -265,9 +278,11 @@ jobs:
 
           echo "✅ Force sync triggered" >> $GITHUB_STEP_SUMMARY
 
-          sleep 10
+          sleep 15
 
           STATUS=$(kubectl get application "${APP_NAME}" -n argocd \
             -o jsonpath='{.status.sync.status}' 2>/dev/null || echo "Unknown")
+          HEALTH=$(kubectl get application "${APP_NAME}" -n argocd \
+            -o jsonpath='{.status.health.status}' 2>/dev/null || echo "Unknown")
 
-          echo "**Status after sync:** \`${STATUS}\`" >> $GITHUB_STEP_SUMMARY
+          echo "**Status after sync:** Sync=\`${STATUS}\` Health=\`${HEALTH}\`" >> $GITHUB_STEP_SUMMARY
