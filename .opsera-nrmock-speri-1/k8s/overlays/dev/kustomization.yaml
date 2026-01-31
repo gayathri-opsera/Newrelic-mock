@@ -18,7 +18,7 @@ commonLabels:
 # Image will be updated by CI/CD pipeline
 images:
   - name: nrmock-speri-1
-    newName: PLACEHOLDER_ECR_URI
+    newName: 792373136340.dkr.ecr.us-west-2.amazonaws.com/opsera/nrmock-speri-1
     newTag: 10979d5-20260131111055
 
 patches:
