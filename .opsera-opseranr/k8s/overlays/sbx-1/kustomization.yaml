@@ -18,5 +18,5 @@ commonLabels:
 
 images:
   - name: opseranr
-    newName: PLACEHOLDER_ECR_URI
+    newName: 792373136340.dkr.ecr.us-west-2.amazonaws.com/opsera/opseranr
     newTag: latest

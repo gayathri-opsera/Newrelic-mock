@@ -19,7 +19,7 @@ metadata:
 spec:
   ingressClassName: nginx
   rules:
-    - host: PLACEHOLDER_SUBDOMAIN
+    - host: opsera-opseranr-sbx-1.agent.opsera.dev
       http:
         paths:
           - path: /
