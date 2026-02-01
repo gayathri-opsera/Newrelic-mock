@@ -21,7 +21,7 @@ labels:
 images:
   - name: nrmock-speri-1
     newName: 792373136340.dkr.ecr.us-west-2.amazonaws.com/opsera/nrmock-speri-1
-    newTag: latest
+    newTag: 04e2364-20260201182718
 
 patches:
   # Update Ingress host for labs3 environment
