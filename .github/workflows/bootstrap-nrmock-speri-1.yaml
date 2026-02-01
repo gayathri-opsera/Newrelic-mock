@@ -18,10 +18,9 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Environment to bootstrap'
+        description: 'Environment to bootstrap (e.g., dev, labs2, qa, staging)'
         required: true
-        type: choice
-        options: [dev, labs2, qa, staging]
+        type: string
         default: dev
       proceed:
         description: 'Confirm bootstrap'

@@ -10,10 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Target environment'
+        description: 'Target environment (e.g., dev, labs2, qa, staging)'
         required: true
-        type: choice
-        options: [dev, labs2, qa, staging]
+        type: string
         default: dev
 
 env:
