@@ -1,0 +1,42 @@
+# Opsera Code-to-Cloud Configuration
+# Single source of truth for all deployment settings
+# Version: 0.903
+
+app:
+  name: nrmock
+  version: "1.1.1"
+
+tenant:
+  name: opsera
+  domain: agent.opsera.dev
+
+cloud:
+  provider: aws
+  region: us-west-2
+  region_short: usw2
+
+clusters:
+  hub:
+    name: argocd-usw2
+    role: ArgoCD control plane
+  spoke:
+    name: opsera-usw2-np
+    role: Workload deployment
+
+environments:
+  dev:
+    namespace: opsera-nrmock-dev
+    subdomain: opsera-nrmock-dev.agent.opsera.dev
+    replicas: 2
+    strategy: rolling
+
+ecr:
+  repository: opsera/nrmock
+  # Full URI populated by CI/CD: {account_id}.dkr.ecr.{region}.amazonaws.com/opsera/nrmock
+
+github:
+  org: gayathri-opsera
+  repo: Newrelic-mock
+
+created: "2026-02-01"
+skill_version: "0.903"

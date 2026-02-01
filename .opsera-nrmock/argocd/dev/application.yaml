@@ -1,0 +1,40 @@
+# ArgoCD Application for nrmock dev environment
+# Opsera Code-to-Cloud Enterprise v0.903
+# RULE 59: Use destination.name for hub-spoke architecture
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nrmock-dev
+  namespace: argocd
+  labels:
+    tenant: opsera
+    app: nrmock
+    environment: dev
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/gayathri-opsera/Newrelic-mock.git
+    targetRevision: HEAD
+    path: .opsera-nrmock/k8s/overlays/dev
+
+  destination:
+    # RULE 59: Use 'name' for spoke cluster, NOT 'server'
+    name: opsera-usw2-np
+    namespace: opsera-nrmock-dev
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

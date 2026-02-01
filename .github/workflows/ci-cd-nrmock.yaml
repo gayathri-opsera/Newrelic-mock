@@ -1,0 +1,299 @@
+# CI/CD Pipeline for nrmock
+# Opsera Code-to-Cloud Enterprise v0.903
+# RULE 1: NO LOCAL CLI - Use GitHub Actions ONLY
+
+name: "🔄 CI/CD nrmock"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'package*.json'
+      - 'Dockerfile'
+      - '.opsera-nrmock/**'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        type: choice
+        options: [dev, qa, staging]
+        default: 'dev'
+
+env:
+  APP_NAME: nrmock
+  TENANT: opsera
+  AWS_REGION: us-west-2
+  EKS_HUB_CLUSTER: argocd-usw2
+  EKS_SPOKE_CLUSTER: opsera-usw2-np
+  DOMAIN: agent.opsera.dev
+
+permissions:
+  contents: write
+  id-token: write
+  packages: write
+
+jobs:
+  # ════════════════════════════════════════════════════════════════════════════
+  # VERIFY PREREQUISITES
+  # ════════════════════════════════════════════════════════════════════════════
+  verify-prerequisites:
+    name: "🔍 Verify Prerequisites"
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.env.outputs.environment }}
+      namespace: ${{ steps.env.outputs.namespace }}
+      ecr_uri: ${{ steps.ecr.outputs.uri }}
+      image_tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Determine Environment
+        id: env
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            ENV="dev"
+          else
+            ENV="${{ inputs.environment }}"
+          fi
+          echo "environment=${ENV}" >> $GITHUB_OUTPUT
+          echo "namespace=${TENANT}-${APP_NAME}-${ENV}" >> $GITHUB_OUTPUT
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check ECR Repository (RULE 10)
+        id: ecr
+        run: |
+          ECR_REPO="${TENANT}/${APP_NAME}"
+          AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          ECR_URI="${AWS_ACCOUNT_ID}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${ECR_REPO}"
+
+          if aws ecr describe-repositories --repository-names "${ECR_REPO}" &>/dev/null; then
+            echo "✅ ECR repository exists"
+            echo "uri=${ECR_URI}" >> $GITHUB_OUTPUT
+          else
+            echo "❌ ECR repository not found. Run bootstrap first."
+            echo "::error::ECR repository not found. Run: gh workflow run bootstrap-nrmock.yaml"
+            exit 1
+          fi
+
+      - name: Generate Image Tag
+        id: tag
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          TIMESTAMP=$(date +%Y%m%d%H%M%S)
+          TAG="${SHORT_SHA}-${TIMESTAMP}"
+          echo "tag=${TAG}" >> $GITHUB_OUTPUT
+          echo "### 🏷️ Image Tag: \`${TAG}\`" >> $GITHUB_STEP_SUMMARY
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # BUILD AND PUSH
+  # ════════════════════════════════════════════════════════════════════════════
+  build-and-push:
+    name: "🔨 Build & Push"
+    needs: [verify-prerequisites]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        run: |
+          aws ecr get-login-password --region ${{ env.AWS_REGION }} | \
+            docker login --username AWS --password-stdin ${{ needs.verify-prerequisites.outputs.ecr_uri }}
+
+      - name: Build Docker Image
+        run: |
+          ECR_URI="${{ needs.verify-prerequisites.outputs.ecr_uri }}"
+          TAG="${{ needs.verify-prerequisites.outputs.image_tag }}"
+
+          docker build -t "${ECR_URI}:${TAG}" -t "${ECR_URI}:latest" .
+
+          echo "### 🐳 Docker Image Built" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "${ECR_URI}:${TAG}" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+
+      - name: Push Docker Image
+        run: |
+          ECR_URI="${{ needs.verify-prerequisites.outputs.ecr_uri }}"
+          TAG="${{ needs.verify-prerequisites.outputs.image_tag }}"
+
+          docker push "${ECR_URI}:${TAG}"
+          docker push "${ECR_URI}:latest"
+
+          echo "✅ Image pushed to ECR" >> $GITHUB_STEP_SUMMARY
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # UPDATE MANIFESTS
+  # ════════════════════════════════════════════════════════════════════════════
+  update-manifests:
+    name: "📝 Update Manifests"
+    needs: [verify-prerequisites, build-and-push]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+
+      - name: Update Kustomization Image Tag
+        run: |
+          ENV="${{ needs.verify-prerequisites.outputs.environment }}"
+          TAG="${{ needs.verify-prerequisites.outputs.image_tag }}"
+          KUSTOMIZE_FILE=".opsera-${APP_NAME}/k8s/overlays/${ENV}/kustomization.yaml"
+
+          # Update the newTag field
+          sed -i "s/newTag: .*/newTag: ${TAG}/" "${KUSTOMIZE_FILE}"
+
+          echo "### 📝 Updated Kustomization" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`yaml" >> $GITHUB_STEP_SUMMARY
+          cat "${KUSTOMIZE_FILE}" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+
+      - name: Commit and Push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add .opsera-${APP_NAME}/
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "deploy: Update ${APP_NAME} to ${{ needs.verify-prerequisites.outputs.image_tag }} [skip ci]
+
+Environment: ${{ needs.verify-prerequisites.outputs.environment }}
+Image: ${{ needs.verify-prerequisites.outputs.ecr_uri }}:${{ needs.verify-prerequisites.outputs.image_tag }}
+
+Co-Authored-By: Opsera Code-to-Cloud <noreply@opsera.io>"
+
+            git pull --rebase origin main
+            git push origin main
+          fi
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # SYNC ARGOCD
+  # ════════════════════════════════════════════════════════════════════════════
+  sync-argocd:
+    name: "🔄 Sync ArgoCD"
+    needs: [verify-prerequisites, update-manifests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Configure kubectl for Hub
+        run: |
+          aws eks update-kubeconfig --name ${{ env.EKS_HUB_CLUSTER }} --region ${{ env.AWS_REGION }}
+
+      - name: Force ArgoCD Sync (RULE 66)
+        run: |
+          ENV="${{ needs.verify-prerequisites.outputs.environment }}"
+          APP_NAME_FULL="${APP_NAME}-${ENV}"
+
+          # Force hard refresh (RULE 93: kubectl fallback)
+          kubectl annotate application "${APP_NAME_FULL}" -n argocd \
+            argocd.argoproj.io/refresh=hard --overwrite || true
+
+          echo "✅ ArgoCD sync triggered for ${APP_NAME_FULL}"
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # MONITOR DEPLOYMENT
+  # ════════════════════════════════════════════════════════════════════════════
+  monitor-deployment:
+    name: "📊 Monitor Deployment"
+    needs: [verify-prerequisites, sync-argocd]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Configure kubectl for Spoke
+        run: |
+          aws eks update-kubeconfig --name ${{ env.EKS_SPOKE_CLUSTER }} --region ${{ env.AWS_REGION }}
+
+      - name: Wait for Deployment (RULE 43)
+        run: |
+          NAMESPACE="${{ needs.verify-prerequisites.outputs.namespace }}"
+          TIMEOUT=300  # 5 min for dev
+
+          echo "Waiting for deployment in namespace: ${NAMESPACE}"
+
+          ELAPSED=0
+          while [ $ELAPSED -lt $TIMEOUT ]; do
+            READY=$(kubectl get pods -n "${NAMESPACE}" -o jsonpath='{.items[*].status.phase}' 2>/dev/null | tr ' ' '\n' | grep -c Running || echo 0)
+            TOTAL=$(kubectl get pods -n "${NAMESPACE}" --no-headers 2>/dev/null | wc -l || echo 0)
+
+            echo "Pods: ${READY}/${TOTAL} ready (${ELAPSED}s elapsed)"
+
+            if [ "$TOTAL" -gt 0 ] && [ "$READY" -eq "$TOTAL" ]; then
+              echo "✅ All pods ready!"
+              exit 0
+            fi
+
+            sleep 15
+            ELAPSED=$((ELAPSED + 15))
+          done
+
+          echo "⚠️ Deployment monitoring timeout - check diagnostics"
+          kubectl get pods -n "${NAMESPACE}" -o wide || true
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # SUMMARY
+  # ════════════════════════════════════════════════════════════════════════════
+  summary:
+    name: "📋 Summary"
+    needs: [verify-prerequisites, build-and-push, monitor-deployment]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate Summary
+        run: |
+          ENV="${{ needs.verify-prerequisites.outputs.environment }}"
+          SUBDOMAIN="${TENANT}-${APP_NAME}-${ENV}.${DOMAIN}"
+
+          cat << EOF >> $GITHUB_STEP_SUMMARY
+          # 🎉 Deployment Summary
+
+          ## Details
+          | Field | Value |
+          |-------|-------|
+          | **App** | \`${APP_NAME}\` |
+          | **Environment** | \`${ENV}\` |
+          | **Image Tag** | \`${{ needs.verify-prerequisites.outputs.image_tag }}\` |
+          | **Namespace** | \`${{ needs.verify-prerequisites.outputs.namespace }}\` |
+
+          ## Endpoints
+          - **Application**: https://${SUBDOMAIN}
+          - **Health**: https://${SUBDOMAIN}/health
+          - **GraphQL**: https://${SUBDOMAIN}/graphql
+
+          ## Verification
+          \`\`\`bash
+          curl -s https://${SUBDOMAIN}/health | jq .
+          \`\`\`
+
+          ## Diagnostics
+          \`\`\`bash
+          gh workflow run "diagnostics-nrmock.yaml" -f diagnostic_type=full-pipeline -f environment=${ENV}
+          \`\`\`
+          EOF

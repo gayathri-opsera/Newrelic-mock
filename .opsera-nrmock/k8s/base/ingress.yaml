@@ -1,0 +1,28 @@
+# Ingress for nrmock
+# Opsera Code-to-Cloud Enterprise v0.903
+# RULE 104: No cert-manager or TLS in Ingress
+# RULE 105: Both ingressClassName AND annotation required
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nrmock
+  labels:
+    app: nrmock
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: PLACEHOLDER_SUBDOMAIN
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nrmock
+                port:
+                  number: 80
