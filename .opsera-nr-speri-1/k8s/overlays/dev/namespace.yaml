@@ -1,8 +1,0 @@
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: opseratest-nr-speri-1-dev
-  labels:
-    app: nr-speri-1
-    environment: dev
-    tenant: opseratest
