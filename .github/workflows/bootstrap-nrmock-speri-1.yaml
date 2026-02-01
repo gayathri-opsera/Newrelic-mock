@@ -21,7 +21,7 @@ on:
         description: 'Environment to bootstrap'
         required: true
         type: choice
-        options: [dev, qa, staging]
+        options: [dev, labs2, qa, staging]
         default: dev
       proceed:
         description: 'Confirm bootstrap'
