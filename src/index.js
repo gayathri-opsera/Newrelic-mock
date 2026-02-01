@@ -1,4 +1,4 @@
-// Mock New Relic API Server - nrmock-speri-1
+// Mock New Relic API Server - opseranr v1.2.1
 const express = require('express');
 const path = require('path');
 const { graphqlHTTP } = require('express-graphql');
@@ -171,7 +171,7 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Mock New Relic API v1.2.0 running on port ${PORT}`);
+  console.log(`Mock New Relic API v1.2.1 running on port ${PORT}`);
   console.log(`Dashboard: http://localhost:${PORT}/`);
   console.log(`REST API:  http://localhost:${PORT}/v2`);
   console.log(`GraphQL:   http://localhost:${PORT}/graphql`);
