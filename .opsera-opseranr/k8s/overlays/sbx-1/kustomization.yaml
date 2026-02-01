@@ -19,4 +19,4 @@ commonLabels:
 images:
   - name: opseranr
     newName: 792373136340.dkr.ecr.us-west-2.amazonaws.com/opsera/opseranr
-    newTag: 8209eb0-20260201194241
+    newTag: 5b49596-20260201194724
